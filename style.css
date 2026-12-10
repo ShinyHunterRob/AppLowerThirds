@@ -77,3 +77,7 @@ input[type="range"] { accent-color: var(--gs-yellow); }
     background-color: var(--gs-blue);
     transform: translateY(-2px);
 }
+#resetBtn:hover {
+    background-color: #ff4444 !important;
+    color: white !important;
+}
