@@ -1,5 +1,5 @@
 /* =========================================================
-   GEEKSTORM LOWER THIRDS v2 - MASTER SCRIPT (FINAL FIXED)
+   GEEKSTORM LOWER THIRDS v3 - MASTER SCRIPT (CORRIGIDO)
    ========================================================= */
 
 let cachedAvatarCanvas = null; 
@@ -16,6 +16,10 @@ let LOGO_PATH = 'logo/logo.png';
 
 const ANIM_DURATION_MS = 7000; 
 
+// --- ESTADOS DE VISUALIZAÇÃO ---
+let currentViewMode = 'host'; // 'host' (padrão) ou 'social' (redes sociais)
+let activeSocialPlatform = null;
+
 const THEMES = {
     default: { blue: '#094069', dark: '#052640', yellow: '#faba09', white: '#ffffff', logo: 'logo/logo.png' },
     gs_podcast: { blue: '#094069', dark: '#052640', yellow: '#faba09', white: '#ffffff', logo: 'logo/GS-Pod-Logo.png' },
@@ -25,6 +29,17 @@ const THEMES = {
     discussio_dorayakis: { blue: '#f6e7d5', dark: '#dbae97', yellow: '#432a19', white: '#432a19', logo: 'logo/DD-logo.png' }
 };
 
+const SOCIAL_CONFIG = {
+    youtube:   { text: '@GeekStormPT', icon: 'youtube' },
+    spotify:   { text: 'Geekstorm',    icon: 'spotify' },
+    patreon:   { text: 'GeekStorm',    icon: 'patreon' },
+    site:      { text: 'podcast.geekstorm.pt', icon: 'site' },
+    instagram: { text: 'geekstorm_pt', icon: 'instagram' },
+    twitch:    { text: 'GeekStormPT',  icon: 'twitch' },
+    discord:   { text: 'GeekStorm',   icon: 'discord' }
+};
+
+// Elementos do DOM
 const canvas = document.getElementById('ltCanvas');
 const ctx = canvas.getContext('2d', { alpha: true });
 const hostNameInput = document.getElementById('hostName');
@@ -43,6 +58,7 @@ const downloadPngBtn = document.getElementById('downloadPngBtn');
 const statusMsg = document.getElementById('statusMsg');
 const layoutSelect = document.getElementById('layoutSelect');
 
+// Funções de Matemática e Utilidades
 function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
 function easeInCubic(t) { return t * t * t; }
 
@@ -91,8 +107,13 @@ function applyTheme(themeKey) {
     loadDefaultLogo();
 }
 
+// Função para desenhar ícones
 function drawSocialIcon(ctx, type, x, y, size, color) {
-    ctx.save(); ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = size * 0.12;
+    ctx.save(); 
+    ctx.strokeStyle = color; 
+    ctx.fillStyle = color; 
+    ctx.lineWidth = size * 0.12;
+    
     if (type === 'instagram') {
         roundRect(ctx, x, y, size, size, size * 0.28); ctx.stroke();
         ctx.beginPath(); ctx.arc(x + size / 2, y + size / 2, size * 0.22, 0, Math.PI * 2); ctx.stroke();
@@ -101,13 +122,25 @@ function drawSocialIcon(ctx, type, x, y, size, color) {
         roundRect(ctx, x, y + size * 0.15, size, size * 0.7, size * 0.18); ctx.fill();
         ctx.fillStyle = COLOR_BLUE; ctx.beginPath();
         ctx.moveTo(x + size * 0.4, y + size * 0.32); ctx.lineTo(x + size * 0.68, y + size * 0.5); ctx.lineTo(x + size * 0.4, y + size * 0.68); ctx.closePath(); ctx.fill();
+    } else if (type === 'spotify') {
+        ctx.beginPath(); ctx.arc(x + size/2, y + size/2, size/2, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = COLOR_BLUE; ctx.beginPath(); ctx.moveTo(x+size*0.3, y+size*0.7); ctx.lineTo(x+size*0.7, y+size*0.5); ctx.lineTo(x+size*0.3, y+size*0.3); ctx.closePath(); ctx.fill();
+    } else if (type === 'patreon') {
+        ctx.beginPath(); ctx.arc(x + size/2, y + size/2, size/2, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = COLOR_BLUE; ctx.beginPath(); ctx.arc(x + size/2, y + size/2, size/3, 0, Math.PI * 2); ctx.fill();
+    } else if (type === 'site') {
+        ctx.beginPath(); ctx.arc(x + size/2, y + size/2, size/2, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(x + size/2, y + size/2, size/4, 0, Math.PI * 2); ctx.stroke();
+    } else if (type === 'twitch') {
+        roundRect(ctx, x + size * 0.1, y, size * 0.8, size * 0.8, size * 0.15); ctx.stroke();
+        ctx.fillRect(x + size * 0.35, y + size * 0.25, size * 0.1, size * 0.28); ctx.fillRect(x + size * 0.58, y + size * 0.25, size * 0.1, size * 0.28);
+    } else if (type === 'discord') {
+        roundRect(ctx, x, y, size, size, size * 0.2); ctx.fill();
+        ctx.fillStyle = COLOR_BLUE; ctx.beginPath(); ctx.arc(x + size/2, y + size/2, size/2.5, 0, Math.PI*2); ctx.fill();
     } else if (type === 'twitter') {
         ctx.font = '900 ' + (size * 0.9) + 'px sans-serif'; ctx.textBaseline = 'top'; ctx.fillText('𝕏', x + size * 0.1, y);
     } else if (type === 'tiktok') {
         ctx.font = '900 ' + (size * 0.9) + 'px sans-serif'; ctx.textBaseline = 'top'; ctx.fillText('♪', x + size * 0.15, y);
-    } else if (type === 'twitch') {
-        roundRect(ctx, x + size * 0.1, y, size * 0.8, size * 0.8, size * 0.15); ctx.stroke();
-        ctx.fillRect(x + size * 0.35, y + size * 0.25, size * 0.1, size * 0.28); ctx.fillRect(x + size * 0.58, y + size * 0.25, size * 0.1, size * 0.28);
     }
     ctx.restore();
 }
@@ -145,7 +178,46 @@ function drawLowerThird(frameProgress = 1, barProgress = 1) {
     const layout = layoutSelect.value;
     const marginX = 65 * scale; const marginY = 60 * scale;
 
-    if (layout === 'classic') {
+    // --- 1. NOVO MODO: SOCIAL BARS ---
+    if (currentViewMode === 'social' && activeSocialPlatform) {
+        const config = SOCIAL_CONFIG[activeSocialPlatform];
+        const barW = 550 * scale; 
+        const barH = 80 * scale;
+        const barX = (W - barW) / 2;
+        const barY_base = H - (120 * scale);
+        const currentY = barY_base - (1 - frameProgress) * (barH + 60);
+
+        if (frameProgress > 0.01) {
+            ctx.save();
+            ctx.shadowColor = 'rgba(0,0,0,0.4)'; ctx.shadowBlur = 20 * scale;
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+            roundRect(ctx, barX, currentY, barW, barH, 15 * scale);
+            ctx.fill();
+
+            ctx.fillStyle = COLOR_BLUE;
+            roundRect(ctx, barX, currentY, barW, barH, 15 * scale);
+            ctx.fill();
+
+            ctx.fillStyle = COLOR_YELLOW;
+            roundRect(ctx, barX + barW - (12 * scale), currentY, 12 * scale, barH, 6 * scale);
+            ctx.fill();
+
+            if (barProgress > 0.6) {
+                const iconSize = 38 * scale;
+                const textX = barX + 65 * scale;
+                const textY = currentY + barH / 2;
+                drawSocialIcon(ctx, config.icon, textX - iconSize - 5, textY - iconSize/2, iconSize, COLOR_YELLOW);
+                ctx.fillStyle = COLOR_WHITE;
+                ctx.font = `600 ${28 * scale}px "Segoe UI", sans-serif`;
+                ctx.textAlign = 'left';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(config.text, textX, textY);
+            }
+            ctx.restore();
+        }
+    } 
+    // --- 2. MODO HOST CLÁSSICO ---
+    else if (layout === 'classic') {
         const frameW = 215 * scale; const frameH = 265 * scale; const frameRadius = 18 * scale;
         const maxOffsetY = frameH + marginY + (150 * scale);
         const currentOffsetY = (1 - frameProgress) * maxOffsetY;
@@ -222,7 +294,7 @@ function drawLowerThird(frameProgress = 1, barProgress = 1) {
             ctx.restore();
         }
 
-    // --- LAYOUT COMPACTO (PÍLULA INTEGRADA ANIMADA) ---
+    // --- 3. MODO HOST COMPACTO ---
     } else {
         const pillWidth = 550 * scale; const pillHeight = 90 * scale; const pillRadius = 45 * scale;
         const pillY = H - marginY - pillHeight; const pillX_base = marginX;
@@ -276,6 +348,35 @@ function scheduleDraw() {
     requestAnimationFrame(() => { drawLowerThird(1, 1); renderPending = false; });
 }
 
+// FUNÇÃO PARA DISPARAR A ANIMAÇÃO SOCIAL (O que faltava!)
+function triggerSocialAnimation(platform) {
+    activeSocialPlatform = platform;
+    currentViewMode = 'social';
+    
+    // Resetar layout para o padrão para que o selector não fique em conflito
+    layoutSelect.value = 'classic';
+
+    isAnimating = true; 
+    playAnimBtn.disabled = true; 
+    recordVideoBtn.disabled = true;
+
+    const startTime = performance.now();
+    function step(now) {
+        const elapsed = now - startTime;
+        if (elapsed <= ANIM_DURATION_MS) {
+            const prog = getAnimationProgress(elapsed);
+            drawLowerThird(prog.frameProgress, prog.barProgress);
+            animFrameId = requestAnimationFrame(step);
+        } else {
+            isAnimating = false; 
+            playAnimBtn.disabled = false; 
+            recordVideoBtn.disabled = false;
+            drawLowerThird(1, 1);
+        }
+    }
+    requestAnimationFrame(step);
+}
+
 resolutionInput.addEventListener('change', () => {
     if (resolutionInput.value === '1080') { canvas.width = 1920; canvas.height = 1080; resBadge.textContent = '1920x1080 (Full HD)'; } 
     else { canvas.width = 1280; canvas.height = 720; resBadge.textContent = '1280x720 (HD)'; }
@@ -301,6 +402,14 @@ logoInput.addEventListener('change', (e) => {
     const img = new Image();
     img.onload = () => { cachedLogoCanvas = optimizeImageToCanvas(img, 180); scheduleDraw(); };
     img.src = URL.createObjectURL(file);
+});
+
+// EVENT LISTENERS PARA OS BOTÕES SOCIAIS (O que faltava!)
+document.addEventListener('click', (e) => {
+    if (e.target.matches('.btn-social')) {
+        const platform = e.target.getAttribute('data-platform');
+        triggerSocialAnimation(platform);
+    }
 });
 
 playAnimBtn.addEventListener('click', () => {
@@ -355,6 +464,8 @@ recordVideoBtn.addEventListener('click', () => {
 function resetButtons() {
     isAnimating = false; playAnimBtn.disabled = false; recordVideoBtn.disabled = false;
     recordVideoBtn.textContent = '🎥 Gravar Vídeo (.webm)';
+    currentViewMode = 'host';
+    activeSocialPlatform = null;
 }
 
 downloadPngBtn.addEventListener('click', () => {

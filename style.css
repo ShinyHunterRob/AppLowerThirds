@@ -58,3 +58,22 @@ label { font-size: 0.85rem; font-weight: 600; color: var(--gs-yellow); }
 input[type="text"], select, input[type="file"] { background-color: #0f131a; border: 1px solid #374151; color: white; padding: 10px 12px; border-radius: 8px; outline: none; width: 100%; }
 input[type="range"] { accent-color: var(--gs-yellow); }
 .status-msg { font-size: 0.85rem; color: var(--gs-yellow); text-align: center; display: none; background: rgba(9, 64, 105, 0.4); padding: 8px; border-radius: 6px; }
+
+.social-button-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+    gap: 8px;
+    margin-top: 10px;
+}
+.btn-social {
+    font-size: 0.75rem;
+    padding: 8px 5px;
+    background-color: #262f42;
+    color: var(--gs-yellow);
+    border: 1px solid var(--gs-blue);
+    cursor: pointer;
+}
+.btn-social:hover {
+    background-color: var(--gs-blue);
+    transform: translateY(-2px);
+}
