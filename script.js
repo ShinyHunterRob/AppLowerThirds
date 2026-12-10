@@ -1,11 +1,9 @@
 /* =========================================================
-   GEEKSTORM LOWER THIRDS v4 - MASTER SCRIPT
+   GEEKSTORM LOWER THIRDS v3 - MASTER SCRIPT (CORRIGIDO)
    ========================================================= */
 
-// --- CONFIGURAÇÕES E ESTADO ---
 let cachedAvatarCanvas = null; 
 let cachedLogoCanvas = null;   
-let svgIconsCache = new Map(); // Cache para os ícones SVG da pasta Svg/
 let renderPending = false;
 let isAnimating = false;
 let animFrameId = null;
@@ -19,7 +17,7 @@ let LOGO_PATH = 'logo/logo.png';
 const ANIM_DURATION_MS = 7000; 
 
 // --- ESTADOS DE VISUALIZAÇÃO ---
-let currentViewMode = 'host'; // 'host' ou 'social'
+let currentViewMode = 'host'; // 'host' (padrão) ou 'social' (redes sociais)
 let activeSocialPlatform = null;
 
 const THEMES = {
@@ -41,7 +39,7 @@ const SOCIAL_CONFIG = {
     discord:   { text: 'GeekStorm',   icon: 'discord' }
 };
 
-// --- ELEMENTOS DO DOM ---
+// Elementos do DOM
 const canvas = document.getElementById('ltCanvas');
 const ctx = canvas.getContext('2d', { alpha: true });
 const hostNameInput = document.getElementById('hostName');
@@ -59,12 +57,10 @@ const recordVideoBtn = document.getElementById('recordVideoBtn');
 const downloadPngBtn = document.getElementById('downloadPngBtn');
 const statusMsg = document.getElementById('statusMsg');
 const layoutSelect = document.getElementById('layoutSelect');
-const resetBtn = document.getElementById('resetBtn');
 
-// --- FUNÇÕES DE MATEMÁTICA (ENGINE) ---
+// Funções de Matemática e Utilidades
 function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
 function easeInCubic(t) { return t * t * t; }
-function lerp(a, b, t) { return a + (b - a) * t; }
 
 function roundRect(ctx, x, y, width, height, radius) {
     ctx.beginPath();
@@ -78,51 +74,6 @@ function roundRect(ctx, x, y, width, height, radius) {
     ctx.lineTo(x, y + radius);
     ctx.quadraticCurveTo(x, y, x + radius, y);
     ctx.closePath();
-}
-
-function getAnimationProgress(elapsedMs) {
-    let frameProgress = 1;
-    let barProgress = 1;
-    
-    if (elapsedMs < 2500) {
-        barProgress = easeOutCubic(elapsedMs / 2500);
-        frameProgress = elapsedMs < 1500 ? easeOutCubic(elapsedMs / 1500) : 1;
-    } else if (elapsedMs > 4000) {
-        if (elapsedMs <= 6000) barProgress = 1 - easeInCubic((elapsedMs - 4000) / 2000);
-        else barProgress = 0;
-        if (elapsedMs < 6500) frameProgress = 1 - easeInCubic((elapsedMs - 4500) / 2000);
-        else frameProgress = 0;
-    }
-    return { frameProgress, barProgress };
-}
-// --- GESTÃO DE ATIVOS (ASSETS) ---
-
-async function loadSvgIcon(iconName, size, x, y, color) {
-    const iconPath = `Svg/${iconName}.svg`;
-    
-    // Se já estiver no cache, desenha do cache
-    if (svgIconsCache.has(iconName)) {
-        const img = svgIconsCache.get(iconName);
-        ctx.drawImage(img, x, y, size, size);
-        return;
-    }
-
-    // Se não, tenta carregar
-    return new Promise((resolve) => {
-        const img = new Image();
-        img.onload = () => {
-            svgIconsCache.set(iconName, img);
-            ctx.drawImage(img, x, y, size, size);
-            resolve();
-        };
-        img.onerror = () => {
-            // Fallback: se o SVG falhar, desenha um círculo de erro
-            ctx.fillStyle = color;
-            ctx.beginPath(); ctx.arc(x + size/2, y + size/2, size/2, 0, Math.PI*2); ctx.fill();
-            resolve();
-        };
-        img.src = iconPath;
-    });
 }
 
 function optimizeImageToCanvas(img, maxHeight) {
@@ -155,7 +106,44 @@ function applyTheme(themeKey) {
     LOGO_PATH = theme.logo;
     loadDefaultLogo();
 }
-// --- MOTOR DE RENDERIZAÇÃO ---
+
+// Função para desenhar ícones
+function drawSocialIcon(ctx, type, x, y, size, color) {
+    ctx.save(); 
+    ctx.strokeStyle = color; 
+    ctx.fillStyle = color; 
+    ctx.lineWidth = size * 0.12;
+    
+    if (type === 'instagram') {
+        roundRect(ctx, x, y, size, size, size * 0.28); ctx.stroke();
+        ctx.beginPath(); ctx.arc(x + size / 2, y + size / 2, size * 0.22, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(x + size * 0.76, y + size * 0.24, size * 0.06, 0, Math.PI * 2); ctx.fill();
+    } else if (type === 'youtube') {
+        roundRect(ctx, x, y + size * 0.15, size, size * 0.7, size * 0.18); ctx.fill();
+        ctx.fillStyle = COLOR_BLUE; ctx.beginPath();
+        ctx.moveTo(x + size * 0.4, y + size * 0.32); ctx.lineTo(x + size * 0.68, y + size * 0.5); ctx.lineTo(x + size * 0.4, y + size * 0.68); ctx.closePath(); ctx.fill();
+    } else if (type === 'spotify') {
+        ctx.beginPath(); ctx.arc(x + size/2, y + size/2, size/2, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = COLOR_BLUE; ctx.beginPath(); ctx.moveTo(x+size*0.3, y+size*0.7); ctx.lineTo(x+size*0.7, y+size*0.5); ctx.lineTo(x+size*0.3, y+size*0.3); ctx.closePath(); ctx.fill();
+    } else if (type === 'patreon') {
+        ctx.beginPath(); ctx.arc(x + size/2, y + size/2, size/2, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = COLOR_BLUE; ctx.beginPath(); ctx.arc(x + size/2, y + size/2, size/3, 0, Math.PI * 2); ctx.fill();
+    } else if (type === 'site') {
+        ctx.beginPath(); ctx.arc(x + size/2, y + size/2, size/2, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(x + size/2, y + size/2, size/4, 0, Math.PI * 2); ctx.stroke();
+    } else if (type === 'twitch') {
+        roundRect(ctx, x + size * 0.1, y, size * 0.8, size * 0.8, size * 0.15); ctx.stroke();
+        ctx.fillRect(x + size * 0.35, y + size * 0.25, size * 0.1, size * 0.28); ctx.fillRect(x + size * 0.58, y + size * 0.25, size * 0.1, size * 0.28);
+    } else if (type === 'discord') {
+        roundRect(ctx, x, y, size, size, size * 0.2); ctx.fill();
+        ctx.fillStyle = COLOR_BLUE; ctx.beginPath(); ctx.arc(x + size/2, y + size/2, size/2.5, 0, Math.PI*2); ctx.fill();
+    } else if (type === 'twitter') {
+        ctx.font = '900 ' + (size * 0.9) + 'px sans-serif'; ctx.textBaseline = 'top'; ctx.fillText('𝕏', x + size * 0.1, y);
+    } else if (type === 'tiktok') {
+        ctx.font = '900 ' + (size * 0.9) + 'px sans-serif'; ctx.textBaseline = 'top'; ctx.fillText('♪', x + size * 0.15, y);
+    }
+    ctx.restore();
+}
 
 function drawPlaceholderAvatar(ctx, x, y, width, height, scale) {
     ctx.save(); ctx.fillStyle = '#cbd5e1';
@@ -165,71 +153,71 @@ function drawPlaceholderAvatar(ctx, x, y, width, height, scale) {
     ctx.fillText('TUA FOTO', x + width / 2, y + height * 0.78); ctx.restore();
 }
 
-// --- SUB-RENDERIZADORES ---
-
-function drawSocialMode(frameProgress, barProgress) {
-    if (!activeSocialPlatform) return;
-    const config = SOCIAL_CONFIG[activeSocialPlatform];
-    const W = canvas.width; const H = canvas.height; const scale = W / 1920;
-    
-    const barW = 550 * scale; 
-    const barH = 80 * scale;
-    const barX = (W - barW) / 2;
-    const barY_base = H - (120 * scale);
-    
-    // Entrada: Sobe de baixo para cima
-    const currentY = lerp(barY_base + (100 * scale), barY_base, frameProgress);
-
-    // Staggering Logic (Atrasos)
-    const rectProgress = frameProgress;
-    const iconProgress = Math.max(0, Math.min(1, (frameProgress - 0.2) / 0.4));
-    const textProgress = Math.max(0, Math.min(1, (frameProgress - 0.4) / 0.3));
-
-    ctx.save();
-    ctx.shadowColor = 'rgba(0,0,0,0.4)'; ctx.shadowBlur = 20 * scale;
-    
-    // 1. Desenhar Retângulo (Barra)
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
-    roundRect(ctx, barX, currentY, barW, barH, 15 * scale); ctx.fill();
-    
-    ctx.fillStyle = COLOR_BLUE;
-    roundRect(ctx, barX, currentY, barW, barH, 15 * scale); ctx.fill();
-
-    // Acento Amarelo Lateral
-    ctx.fillStyle = COLOR_YELLOW;
-    roundRect(ctx, barX + barW - (12 * scale), currentY, 12 * scale, barH, 6 * scale); ctx.fill();
-
-    // 2. Desenhar Ícone (com Staggering)
-    if (iconProgress > 0.01) {
-        const iconSize = 40 * scale;
-        const iconX = barX + 50 * scale;
-        const iconY = currentY + (barH / 2) - (iconSize / 2);
-        // Usamos o drawSocialIcon para garantir compatibilidade, mas o v4 foca em SVGs via cache
-        drawSocialIcon(ctx, config.icon, iconX, iconY, iconSize, COLOR_YELLOW);
+function getAnimationProgress(elapsedMs) {
+    let frameProgress = 1;
+    let barProgress = 1;
+    if (elapsedMs < 2500) {
+        barProgress = easeOutCubic(elapsedMs / 2500);
+        frameProgress = elapsedMs < 1500 ? easeOutCubic(elapsedMs / 1500) : 1;
+    } else if (elapsedMs > 4000) {
+        if (elapsedMs <= 6000) barProgress = 1 - easeInCubic((elapsedMs - 4000) / 2000);
+        else barProgress = 0;
+        if (elapsedMs < 6500) frameProgress = 1 - easeInCubic((elapsedMs - 4500) / 2000);
+        else frameProgress = 0;
     }
-
-    // 3. Desenhar Texto (com Staggering)
-    if (textProgress > 0.01) {
-        ctx.globalAlpha = textProgress;
-        ctx.fillStyle = COLOR_WHITE;
-        ctx.font = `600 ${32 * scale}px "Segoe UI", sans-serif`;
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(config.text, barX + 110 * scale, currentY + barH / 2);
-    }
-    ctx.restore();
+    return { frameProgress, barProgress };
 }
 
-function drawHostMode(frameProgress, barProgress, layout) {
+function drawLowerThird(frameProgress = 1, barProgress = 1) {
     const W = canvas.width; const H = canvas.height; const scale = W / 1920;
+    ctx.clearRect(0, 0, W, H);
     const name = hostNameInput.value.trim() || 'Nome do Convidado';
     const handle = socialHandleInput.value.trim();
     const network = socialNetworkInput.value;
     const imgMultiplier = parseInt(imgScaleInput.value, 10) / 100;
+    const layout = layoutSelect.value;
     const marginX = 65 * scale; const marginY = 60 * scale;
 
-    if (layout === 'classic') {
-        // LÓGICA CLÁSSICA (Mantendo o que já funcionava perfeitamente)
+    // --- 1. NOVO MODO: SOCIAL BARS ---
+    if (currentViewMode === 'social' && activeSocialPlatform) {
+        const config = SOCIAL_CONFIG[activeSocialPlatform];
+        const barW = 550 * scale; 
+        const barH = 80 * scale;
+        const barX = (W - barW) / 2;
+        const barY_base = H - (120 * scale);
+        const currentY = barY_base - (1 - frameProgress) * (barH + 60);
+
+        if (frameProgress > 0.01) {
+            ctx.save();
+            ctx.shadowColor = 'rgba(0,0,0,0.4)'; ctx.shadowBlur = 20 * scale;
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+            roundRect(ctx, barX, currentY, barW, barH, 15 * scale);
+            ctx.fill();
+
+            ctx.fillStyle = COLOR_BLUE;
+            roundRect(ctx, barX, currentY, barW, barH, 15 * scale);
+            ctx.fill();
+
+            ctx.fillStyle = COLOR_YELLOW;
+            roundRect(ctx, barX + barW - (12 * scale), currentY, 12 * scale, barH, 6 * scale);
+            ctx.fill();
+
+            if (barProgress > 0.6) {
+                const iconSize = 38 * scale;
+                const textX = barX + 65 * scale;
+                const textY = currentY + barH / 2;
+                drawSocialIcon(ctx, config.icon, textX - iconSize - 5, textY - iconSize/2, iconSize, COLOR_YELLOW);
+                ctx.fillStyle = COLOR_WHITE;
+                ctx.font = `600 ${28 * scale}px "Segoe UI", sans-serif`;
+                ctx.textAlign = 'left';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(config.text, textX, textY);
+            }
+            ctx.restore();
+        }
+    } 
+    // --- 2. MODO HOST CLÁSSICO ---
+    else if (layout === 'classic') {
         const frameW = 215 * scale; const frameH = 265 * scale; const frameRadius = 18 * scale;
         const maxOffsetY = frameH + marginY + (150 * scale);
         const currentOffsetY = (1 - frameProgress) * maxOffsetY;
@@ -238,24 +226,49 @@ function drawHostMode(frameProgress, barProgress, layout) {
         const barY = frameY + frameH - barHeight - (10 * scale);
         const barStartX = frameX + frameW - (8 * scale);
         const nameFontSize = 46 * scale; const handleFontSize = 27 * scale;
+        ctx.font = '800 ' + nameFontSize + 'px "Segoe UI", Roboto, sans-serif';
+        const nameWidth = ctx.measureText(name).width;
+        ctx.font = '600 ' + handleFontSize + 'px "Segoe UI", Roboto, sans-serif';
+        const iconSpace = (network !== 'none' && handle) ? (36 * scale) : 0;
+        const handleWidth = handle ? (ctx.measureText(handle).width + iconSpace) : 0;
+        const logoSize = 65 * scale; const logoPadding = 10 * scale;
+        const reservedSpaceForLogo = logoSize + (15 * scale); 
+        const contentWidth = Math.max(nameWidth, handleWidth);
+        const paddingLeft = 44 * scale; const paddingRight = 48 * scale;
+        const accentStripeWidth = 14 * scale;
+        const boxWidth = Math.max(380 * scale, contentWidth + paddingLeft + paddingRight + reservedSpaceForLogo);
 
         if (barProgress > 0.01) {
             ctx.save();
-            const boxWidth = 450 * scale;
+            ctx.beginPath(); ctx.rect(barStartX, barY - (20 * scale), boxWidth + (40 * scale), barHeight + (40 * scale)); ctx.clip();
             const animatedBoxX = barStartX - (1 - barProgress) * boxWidth;
             ctx.fillStyle = 'rgba(0, 0, 0, 0.35)'; roundRect(ctx, animatedBoxX + (6 * scale), barY + (8 * scale), boxWidth, barHeight, 14 * scale); ctx.fill();
             ctx.fillStyle = COLOR_BLUE; roundRect(ctx, animatedBoxX, barY, boxWidth, barHeight, 14 * scale); ctx.fill();
-            ctx.fillStyle = COLOR_YELLOW; roundRect(ctx, animatedBoxX + boxWidth - (14 * scale), barY, 14 * scale, barHeight, 6 * scale); ctx.fill();
-            
-            ctx.fillStyle = COLOR_WHITE; ctx.font = '800 ' + nameFontSize + 'px "Segoe UI"'; ctx.textBaseline = 'middle';
-            ctx.fillText(name, animatedBoxX + 44 * scale, barY + barHeight * 0.4);
-            
+            ctx.fillStyle = COLOR_YELLOW; roundRect(ctx, animatedBoxX + boxWidth - accentStripeWidth, barY, accentStripeWidth, barHeight, 6 * scale); ctx.fill();
             if (handle) {
-                ctx.fillStyle = COLOR_YELLOW; ctx.font = '600 ' + handleFontSize + 'px "Segoe UI"';
-                ctx.fillText(handle, animatedBoxX + 44 * scale, barY + barHeight * 0.75);
+                const dividerY = barY + (barHeight * 0.56);
+                const dividerWidth = boxWidth - paddingLeft - paddingRight - reservedSpaceForLogo;
+                ctx.fillStyle = 'rgba(250, 186, 9, 0.35)'; ctx.fillRect(animatedBoxX + paddingLeft, dividerY, dividerWidth, 2 * scale);
+            }
+            const textStartX = animatedBoxX + paddingLeft;
+            ctx.fillStyle = COLOR_WHITE; ctx.font = '800 ' + nameFontSize + 'px "Segoe UI", Roboto, sans-serif'; ctx.textBaseline = 'middle';
+            const nameY = handle ? (barY + barHeight * 0.33) : (barY + barHeight * 0.5);
+            ctx.fillText(name, textStartX, nameY);
+            if (handle) {
+                const handleY = barY + barHeight * 0.77; let currentX = textStartX;
+                if (network !== 'none') {
+                    const iconSize = 25 * scale; drawSocialIcon(ctx, network, currentX, handleY - iconSize / 2, iconSize, COLOR_YELLOW);
+                    currentX += iconSize + (10 * scale);
+                }
+                ctx.fillStyle = COLOR_YELLOW; ctx.font = '600 ' + handleFontSize + 'px "Segoe UI", Roboto, sans-serif'; ctx.fillText(handle, currentX, handleY);
             }
             if (cachedLogoCanvas) {
-                ctx.drawImage(cachedLogoCanvas, animatedBoxX + boxWidth - 65 * scale, barY + 10 * scale, 55 * scale, 55 * scale);
+                ctx.save();
+                const logoCenterX = animatedBoxX + boxWidth - (logoSize / 2) - (logoPadding / 2);
+                const logoCenterY = barY + (logoSize / 2) - (logoPadding / 2);
+                ctx.translate(logoCenterX, logoCenterY); ctx.rotate(10 * Math.PI / 180);
+                ctx.drawImage(cachedLogoCanvas, -logoSize/2, -logoSize/2, logoSize, logoSize);
+                ctx.restore();
             }
             ctx.restore();
         }
@@ -266,89 +279,85 @@ function drawHostMode(frameProgress, barProgress, layout) {
             const grad = ctx.createLinearGradient(frameX, frameY, frameX, frameY + frameH);
             grad.addColorStop(0, COLOR_BLUE); grad.addColorStop(1, COLOR_BLUE_DARK);
             ctx.fillStyle = grad; roundRect(ctx, frameX, frameY, frameW, frameH, frameRadius); ctx.fill();
+            ctx.save(); roundRect(ctx, frameX, frameY, frameW, frameH, frameRadius); ctx.clip();
             if (cachedAvatarCanvas) {
-                ctx.drawImage(cachedAvatarCanvas, frameX + 10, frameY + 10, frameW - 20, frameH - 20);
-            } else {
-                drawPlaceholderAvatar(ctx, frameX, frameY, frameW, frameH, scale);
-            }
-            ctx.strokeStyle = COLOR_YELLOW; ctx.lineWidth = 5 * scale; roundRect(ctx, frameX, frameY, frameW, frameH, frameRadius); ctx.stroke();
+                const imgAspect = cachedAvatarCanvas.width / cachedAvatarCanvas.height;
+                const frameAspect = frameW / frameH; let baseW, baseH;
+                if (imgAspect > frameAspect) { baseH = frameH; baseW = frameH * imgAspect; } else { baseW = frameW; baseH = frameH / imgAspect; }
+                const finalW = baseW * imgMultiplier; const finalH = baseH * imgMultiplier;
+                const photoX = frameX + (frameW - finalW) / 2; const photoY = (frameY + frameH) - finalH;
+                ctx.drawImage(cachedAvatarCanvas, photoX, photoY, finalW, finalH);
+            } else { drawPlaceholderAvatar(ctx, frameX, frameY + (10 * scale), frameW, frameH - (10 * scale), scale); }
+            ctx.restore();
+            ctx.strokeStyle = COLOR_YELLOW; ctx.lineWidth = 5 * scale;
+            roundRect(ctx, frameX, frameY, frameW, frameH, frameRadius); ctx.stroke();
             ctx.restore();
         }
+
+    // --- 3. MODO HOST COMPACTO ---
     } else {
-        // LÓGICA COMPACTA (Mantendo o que já funcionava perfeitamente)
         const pillWidth = 550 * scale; const pillHeight = 90 * scale; const pillRadius = 45 * scale;
         const pillY = H - marginY - pillHeight; const pillX_base = marginX;
 
         if (barProgress > 0.01) {
             const pillX_animated = pillX_base - (1 - barProgress) * pillWidth;
             ctx.save();
+            ctx.shadowColor = 'rgba(0,0,0,0.3)'; ctx.shadowBlur = 15 * scale; ctx.shadowOffsetY = 10 * scale;
             ctx.fillStyle = 'rgba(0, 0, 0, 0.35)'; roundRect(ctx, pillX_animated, pillY, pillWidth, pillHeight, pillRadius); ctx.fill();
             ctx.fillStyle = COLOR_BLUE; roundRect(ctx, pillX_animated, pillY, pillWidth, pillHeight, pillRadius); ctx.fill();
             ctx.fillStyle = COLOR_YELLOW; roundRect(ctx, pillX_animated + pillWidth - (14 * scale), pillY, 14 * scale, pillHeight, 6 * scale); ctx.fill();
-            ctx.fillStyle = COLOR_WHITE; ctx.font = '800 ' + (32 * scale) + 'px "Segoe UI"'; ctx.fillText(name, pillX_animated + 90 * scale, pillY + 45 * scale);
+            const textStartX = pillX_animated + 90 * scale;
+            ctx.fillStyle = COLOR_WHITE; ctx.font = '800 ' + (32 * scale) + 'px "Segoe UI", sans-serif';
+            ctx.textBaseline = 'top'; ctx.fillText(name, textStartX, pillY + 15 * scale);
+            if (handle) {
+                ctx.fillStyle = COLOR_YELLOW; ctx.font = '600 ' + (20 * scale) + 'px "Segoe UI", sans-serif';
+                ctx.textBaseline = 'top'; ctx.fillText(handle, textStartX, pillY + 50 * scale);
+            }
+            if (cachedLogoCanvas) {
+                ctx.save();
+                const logoSize = 55 * scale; const logoX = pillX_animated + pillWidth - logoSize - 10 * scale;
+                const logoY = pillY + 10 * scale; ctx.translate(logoX + logoSize/2, logoY + logoSize/2);
+                ctx.rotate(10 * Math.PI / 180); ctx.drawImage(cachedLogoCanvas, -logoSize/2, -logoSize/2, logoSize, logoSize);
+                ctx.restore();
+            }
             ctx.restore();
         }
+
         if (frameProgress > 0.01) {
             const avatarSize = 70 * scale; const avatarX = pillX_base + 10 * scale;
             const avatarY = pillY + (pillHeight - avatarSize) / 2;
+            const scalePop = easeOutCubic(frameProgress); 
+            const currentAvatarSize = avatarSize * scalePop;
             ctx.save();
-            ctx.beginPath(); ctx.arc(avatarX + avatarSize/2, avatarY + avatarSize/2, avatarSize/2, 0, Math.PI*2); ctx.clip();
-            if (cachedAvatarCanvas) ctx.drawImage(cachedAvatarCanvas, avatarX, avatarY, avatarSize, avatarSize);
-            else drawPlaceholderAvatar(ctx, avatarX, avatarY, avatarSize, avatarSize, 1);
+            ctx.beginPath(); ctx.arc(avatarX + currentAvatarSize/2, avatarY + currentAvatarSize/2, currentAvatarSize/2, 0, Math.PI * 2); ctx.clip();
+            if (cachedAvatarCanvas) { ctx.drawImage(cachedAvatarCanvas, avatarX, avatarY, currentAvatarSize, currentAvatarSize); } 
+            else { drawPlaceholderAvatar(ctx, avatarX, avatarY, currentAvatarSize, currentAvatarSize, 1); }
             ctx.restore();
-            ctx.strokeStyle = COLOR_YELLOW; ctx.lineWidth = 3 * scale; ctx.stroke();
+            ctx.strokeStyle = COLOR_YELLOW; ctx.lineWidth = 3 * scale;
+            ctx.beginPath(); ctx.arc(avatarX + currentAvatarSize/2, avatarY + currentAvatarSize/2, currentAvatarSize/2, 0, Math.PI * 2); ctx.stroke();
         }
     }
 }
 
-// --- FUNÇÃO MESTRA DE DESENHO ---
-
-function drawLowerThird(frameProgress = 1, barProgress = 1) {
-    const W = canvas.width; const H = canvas.height; const scale = W / 1920;
-    ctx.clearRect(0, 0, W, H);
-
-    if (currentViewMode === 'social') {
-        drawSocialMode(frameProgress, barProgress);
-    } else {
-        drawHostMode(frameProgress, barProgress, layoutSelect.value);
-    }
-}
-// --- UTILITÁRIOS DE DESENHO (FALLBACK) ---
-
-function drawSocialIcon(ctx, type, x, y, size, color) {
-    // Esta função agora é um fallback caso o SVG não carregue
-    ctx.save();
-    ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = size * 0.12;
-    if (type === 'instagram') {
-        roundRect(ctx, x, y, size, size, size * 0.28); ctx.stroke();
-        ctx.beginPath(); ctx.arc(x + size / 2, y + size / 2, size * 0.22, 0, Math.PI * 2); ctx.stroke();
-    } else if (type === 'youtube') {
-        roundRect(ctx, x, y + size * 0.15, size, size * 0.7, size * 0.18); ctx.fill();
-        ctx.beginPath(); ctx.moveTo(x + size * 0.4, y + size * 0.32); ctx.lineTo(x + size * 0.68, y + size * 0.5); ctx.lineTo(x + size * 0.4, y + size * 0.68); ctx.closePath(); ctx.fill();
-    } else if (type === 'spotify') {
-        ctx.beginPath(); ctx.arc(x + size/2, y + size/2, size/2, 0, Math.PI*2); ctx.fill();
-    } else if (type === 'twitch') {
-        roundRect(ctx, x + size * 0.1, y, size * 0.8, size * 0.8, size * 0.15); ctx.stroke();
-        ctx.fillRect(x + size * 0.35, y + size * 0.25, size * 0.1, size * 0.28); ctx.fillRect(x + size * 0.58, y + size * 0.25, size * 0.1, size * 0.28);
-    } else {
-        ctx.font = 'bold ' + (size * 0.8) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(type[0].toUpperCase(), x + size/2, y + size/1.2);
-    }
-    ctx.restore();
-}
-
-// --- CONTROLO DA APLICAÇÃO ---
-
+/* =========================================================
+   5. EVENT LISTENERS E EXPORTAÇÃO
+   ========================================================= */
 function scheduleDraw() {
     if (isAnimating || renderPending) return;
     renderPending = true;
     requestAnimationFrame(() => { drawLowerThird(1, 1); renderPending = false; });
 }
 
+// FUNÇÃO PARA DISPARAR A ANIMAÇÃO SOCIAL (O que faltava!)
 function triggerSocialAnimation(platform) {
     activeSocialPlatform = platform;
     currentViewMode = 'social';
-    isAnimating = true;
-    playAnimBtn.disabled = true;
+    
+    // Resetar layout para o padrão para que o selector não fique em conflito
+    layoutSelect.value = 'classic';
+
+    isAnimating = true; 
+    playAnimBtn.disabled = true; 
     recordVideoBtn.disabled = true;
 
     const startTime = performance.now();
@@ -359,42 +368,14 @@ function triggerSocialAnimation(platform) {
             drawLowerThird(prog.frameProgress, prog.barProgress);
             animFrameId = requestAnimationFrame(step);
         } else {
-            isAnimating = false;
-            playAnimBtn.disabled = false;
+            isAnimating = false; 
+            playAnimBtn.disabled = false; 
             recordVideoBtn.disabled = false;
             drawLowerThird(1, 1);
         }
     }
     requestAnimationFrame(step);
 }
-
-function resetApp() {
-    // Limpeza de inputs
-    hostNameInput.value = '';
-    socialHandleInput.value = '';
-    socialNetworkInput.value = 'none';
-    imgScaleInput.value = 100;
-    scaleValText.textContent = '100%';
-    
-    // Reset de Estado
-    currentViewMode = 'host';
-    activeSocialPlatform = null;
-    layoutSelect.value = 'classic';
-    
-    // Reset de Canvas
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    cachedAvatarCanvas = null;
-    cachedLogoCanvas = null;
-    
-    // UI
-    statusMsg.textContent = 'Resetado!';
-    statusMsg.style.display = 'block';
-    setTimeout(() => statusMsg.style.display = 'none', 2000);
-    
-    drawLowerThird(1, 1);
-}
-
-// --- EVENT LISTENERS ---
 
 resolutionInput.addEventListener('change', () => {
     if (resolutionInput.value === '1080') { canvas.width = 1920; canvas.height = 1080; resBadge.textContent = '1920x1080 (Full HD)'; } 
@@ -408,7 +389,6 @@ resolutionInput.addEventListener('change', () => {
 }));
 
 podcastSelect.addEventListener('change', (e) => applyTheme(e.target.value));
-layoutSelect.addEventListener('change', () => scheduleDraw());
 
 avatarInput.addEventListener('change', (e) => {
     const file = e.target.files[0]; if (!file) return;
@@ -424,6 +404,7 @@ logoInput.addEventListener('change', (e) => {
     img.src = URL.createObjectURL(file);
 });
 
+// EVENT LISTENERS PARA OS BOTÕES SOCIAIS (O que faltava!)
 document.addEventListener('click', (e) => {
     if (e.target.matches('.btn-social')) {
         const platform = e.target.getAttribute('data-platform');
@@ -454,13 +435,19 @@ recordVideoBtn.addEventListener('click', () => {
     isAnimating = true; recordVideoBtn.textContent = '🔴 A gravar...';
     const stream = canvas.captureStream(30);
     const chunks = [];
-    const recorder = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp9' });
+    let mimeType = 'video/webm;codecs=vp9';
+    if (!MediaRecorder.isTypeSupported(mimeType)) {
+        mimeType = 'video/webm;codecs=vp8';
+        if (!MediaRecorder.isTypeSupported(mimeType)) mimeType = 'video/webm';
+    }
+    const recorder = new MediaRecorder(stream, { mimeType });
     recorder.ondataavailable = e => chunks.push(e.data);
     recorder.onstop = () => {
         const blob = new Blob(chunks, { type: 'video/webm' });
         const link = document.createElement('a');
         link.download = 'GS_video.webm'; link.href = URL.createObjectURL(blob); link.click();
-        resetApp();
+        statusMsg.textContent = 'Vídeo descarregado!'; statusMsg.style.display = 'block';
+        resetButtons(); drawLowerThird(1, 1);
     };
     recorder.start();
     const startTime = performance.now();
@@ -474,15 +461,21 @@ recordVideoBtn.addEventListener('click', () => {
     requestAnimationFrame(recordStep);
 });
 
+function resetButtons() {
+    isAnimating = false; playAnimBtn.disabled = false; recordVideoBtn.disabled = false;
+    recordVideoBtn.textContent = '🎥 Gravar Vídeo (.webm)';
+    currentViewMode = 'host';
+    activeSocialPlatform = null;
+}
+
 downloadPngBtn.addEventListener('click', () => {
-    const link = document.createElement('a');
-    link.download = 'GS_image.png';
-    link.href = canvas.toDataURL('image/png');
-    link.click();
+    canvas.toBlob(blob => {
+        const link = document.createElement('a');
+        link.download = 'GS_image.png'; link.href = URL.createObjectURL(blob); link.click();
+    }, 'image/png');
 });
 
-resetBtn.addEventListener('click', resetApp);
-
-// --- INICIALIZAÇÃO ---
 loadDefaultLogo();
 scheduleDraw();
+
+

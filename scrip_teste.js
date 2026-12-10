@@ -1,0 +1,409 @@
+/* =========================================================
+   GEEKSTORM LOWER THIRDS v4.2 - MASTER SCRIPT (FINAL)
+   ========================================================= */
+
+// =========================================================
+// 1. FUNÇÕES DE FERRAMENTA (HOISTED TOOLS)
+// Todas as funções de desenho e matemática ficam aqui no topo
+// para garantir que NUNCA dão "ReferenceError".
+// =========================================================
+
+function roundRect(ctx, x, y, width, height, radius) {
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y);
+    ctx.lineTo(x + width - radius, y);
+    ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
+    ctx.lineTo(x + width, y + height - radius);
+    ctx.quadraticCurveTo(x + width, y, x + width, y + height - radius);
+    ctx.lineTo(x + radius, y, x + height);
+    ctx.lineTo(x + radius, y + height - radius);
+    ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
+    ctx.lineTo(x + width, y + height);
+    ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
+    ctx.closePath();
+}
+
+function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
+function easeInCubic(t) { return t * t * t; }
+function lerp(a, b, t) { return a + (b - a) * t; }
+
+function optimizeImageToCanvas(img, maxHeight) {
+    const aspect = img.width / img.height;
+    const targetHeight = Math.min(img.height, maxHeight);
+    const targetWidth = Math.round(targetHeight * aspect);
+    const offscreen = document.createElement('canvas');
+    offscreen.width = targetWidth;
+    offscreen.height = targetHeight;
+    const offCtx = offscreen.getContext('2d');
+    offCtx.drawImage(img, 0, 0, targetWidth, targetHeight);
+    return offscreen;
+}
+
+function drawPlaceholderAvatar(ctx, x, y, width, height, scale) {
+    ctx.save(); 
+    ctx.fillStyle = '#cbd5e1';
+    ctx.beginPath(); ctx.arc(x + width / 2, y + height * 0.30, width * 0.24, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x + width / 2, y + height * 0.95, width * 0.42, Math.PI, 0, false); ctx.fill();
+    ctx.fillStyle = '#faba09'; 
+    ctx.font = 'bold ' + (16 * scale) + 'px sans-serif'; 
+    ctx.textAlign = 'center';
+    ctx.fillText('TUA FOTO', x + width / 2, y + height * 0.78); 
+    ctx.restore();
+}
+
+function drawSocialIcon(ctx, type, x, y, size, color) {
+    ctx.save(); 
+    ctx.strokeStyle = color; ctx.fillStyle = color; ctx.lineWidth = size * 0.12;
+    if (type === 'instagram') {
+        roundRect(ctx, x, y, size, size, size * 0.28); ctx.stroke();
+        ctx.beginPath(); ctx.arc(x + size / 2, y + size / 2, size * 0.22, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(x + size * 0.76, y + size * 0.24, size * 0.06, 0, Math.PI * 2); ctx.fill();
+    } else if (type === 'youtube') {
+        roundRect(ctx, x, y + size * 0.15, size, size * 0.7, size * 0.18); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(x + size * 0.4, y + size * 0.32); ctx.lineTo(x + size * 0.68, y + size * 0.5); ctx.lineTo(x + size * 0.4, y + size * 0.68); ctx.closePath(); ctx.fill();
+    } else if (type === 'spotify') {
+        ctx.beginPath(); ctx.arc(x + size/2, y + size/2, size/2, 0, Math.PI*2); ctx.fill();
+    } else if (type === 'twitch') {
+        roundRect(ctx, x + size * 0.1, y, size * 0.8, size * 0.8, size * 0.15); ctx.stroke();
+        ctx.fillRect(x + size * 0.35, y + size * 0.25, size * 0.1, size * 0.28); ctx.fillRect(x + size * 0.58, y + size * 0.25, size * 0.1, size * 0.28);
+    } else if (type === 'discord') {
+        roundRect(ctx, x, y, size, size, size * 0.2); ctx.fill();
+        ctx.beginPath(); ctx.arc(x + size/2, y + size/2, size/2.5, 0, Math.PI*2); ctx.fill();
+    } else {
+        ctx.font = 'bold ' + (size * 0.8) + 'px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText(type.substring(0,1).toUpperCase(), x + size/2, y + size*0.8);
+    }
+    ctx.restore();
+}
+
+// =========================================================
+// 2. CONFIGURAÇÕES E ESTADO (DATA)
+// =========================================================
+
+let cachedAvatarCanvas = null; 
+let cachedLogoCanvas = null;   
+let renderPending = false;
+let isAnimating = false;
+let animFrameId = null;
+
+let COLOR_BLUE = '#094069';         
+let COLOR_BLUE_DARK = '#052640';    
+let COLOR_YELLOW = '#faba09';       
+let COLOR_WHITE = '#ffffff';        
+let LOGO_PATH = 'logo/logo.png';
+
+const ANIM_DURATION_MS = 7000; 
+
+let currentViewMode = 'host'; 
+let activeSocialPlatform = null;
+
+const THEMES = {
+    default: { blue: '#094069', dark: '#052640', yellow: '#faba09', white: '#ffffff', logo: 'logo/logo.png' },
+    gs_podcast: { blue: '#094069', dark: '#052640', yellow: '#faba09', white: '#ffffff', logo: 'logo/GS-Pod-Logo.png' },
+    fora_consola: { blue: '#000000', dark: '#094069', yellow: '#f3b509', white: '#faba09', logo: 'logo/ForaDaConsola-logo.png' },
+    ficha_tecnica: { blue: '#ffffff', dark: '#eeeeee', yellow: '#faba09', white: '#faba09', logo: 'logo/FichaTecnica-logo.png' },
+    ntsc: { blue: '#00010b', dark: '#024101', yellow: '#aa9405', white: '#337032', logo: 'logo/NTSC-logo.png' },
+    discussio_dorayakis: { blue: '#f6e7d5', dark: '#dbae97', yellow: '#432a19', white: '#432a19', logo: 'logo/DD-logo.png' }
+};
+
+const SOCIAL_CONFIG = {
+    youtube:   { text: '@GeekStormPT', icon: 'youtube' },
+    spotify:   { text: 'Geekstorm',    icon: 'spotify' },
+    patreon:   { text: 'GeekStorm',    icon: 'patreon' },
+    site:      { text: 'podcast.geekstorm.pt', icon: 'site' },
+    instagram: { text: 'geekstorm_pt', icon: 'instagram' },
+    twitch:    { text: 'GeekStormPT',  icon: 'twitch' },
+    discord:   { text: 'GeekStorm',   icon: 'discord' }
+};
+
+// DOM Elements
+const canvas = document.getElementById('ltCanvas');
+const ctx = canvas.getContext('2d', { alpha: true });
+const hostNameInput = document.getElementById('hostName');
+const socialHandleInput = document.getElementById('socialHandle');
+const socialNetworkInput = document.getElementById('socialNetwork');
+const resolutionInput = document.getElementById('resolution');
+const avatarInput = document.getElementById('avatarInput');
+const logoInput = document.getElementById('logoInput');
+const imgScaleInput = document.getElementById('imgScale');
+const scaleValText = document.getElementById('scaleVal');
+const resBadge = document.getElementById('resBadge');
+const podcastSelect = document.getElementById('podcastSelect');
+const playAnimBtn = document.getElementById('playAnimBtn');
+const recordVideoBtn = document.getElementById('recordVideoBtn');
+const downloadPngBtn = document.getElementById('downloadPngBtn');
+const statusMsg = document.getElementById('statusMsg');
+const layoutSelect = document.getElementById('layoutSelect');
+const resetBtn = document.getElementById('resetBtn');
+
+// =========================================================
+// 3. O MOTOR DE DESENHO (RENDER ENGINE)
+// =========================================================
+
+function getAnimationProgress(elapsedMs) {
+    let frameProgress = 1;
+    let barProgress = 1;
+    if (elapsedMs < 2500) {
+        barProgress = easeOutCubic(elapsedMs / 2500);
+        frameProgress = elapsedMs < 1500 ? easeOutCubic(elapsedMs / 1500) : 1;
+    } else if (elapsedMs > 4000) {
+        if (elapsedMs <= 6000) barProgress = 1 - easeInCubic((elapsedMs - 4000) / 2000);
+        else barProgress = 0;
+        if (elapsedMs < 6500) frameProgress = 1 - easeInCubic((elapsedMs - 4500) / 2000);
+        else frameProgress = 0;
+    }
+    return { frameProgress, barProgress };
+}
+
+// --- Renderizador Modo Social ---
+function drawSocialMode(frameProgress, barProgress) {
+    if (!activeSocialPlatform) return;
+    const config = SOCIAL_CONFIG[activeSocialPlatform];
+    const W = canvas.width; const H = canvas.height; const scale = W / 1920;
+    const barW = 550 * scale; const barH = 80 * scale;
+    const barX = (W - barW) / 2;
+    const barY_base = H - (120 * scale);
+    const currentY = lerp(barY_base + (100 * scale), barY_base, frameProgress);
+
+    const iconProgress = Math.max(0, Math.min(1, (frameProgress - 0.2) / 0.4));
+    const textProgress = Math.max(0, Math.min(1, (frameProgress - 0.4) / 0.3));
+
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.4)'; ctx.shadowBlur = 20 * scale;
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+    roundRect(ctx, barX, currentY, barW, barH, 15 * scale); ctx.fill();
+    ctx.fillStyle = COLOR_BLUE;
+    roundRect(ctx, barX, currentY, barW, barH, 15 * scale); ctx.fill();
+    ctx.fillStyle = COLOR_YELLOW;
+    roundRect(ctx, barX + barW - (12 * scale), currentY, 12 * scale, barH, 6 * scale); ctx.fill();
+
+    if (iconProgress > 0.01) {
+        drawSocialIcon(ctx, config.icon, barX + 50 * scale, currentY + (barH/2) - 20*scale, 40*scale, COLOR_YELLOW);
+    }
+    if (textProgress > 0.01) {
+        ctx.globalAlpha = textProgress;
+        ctx.fillStyle = COLOR_WHITE;
+        ctx.font = `600 ${32 * scale}px "Segoe UI", sans-serif`;
+        ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+        ctx.fillText(config.text, barX + 110 * scale, currentY + barH/2);
+    }
+    ctx.restore();
+}
+
+// --- Renderizador Modo Host ---
+function drawHostMode(frameProgress, barProgress, layout) {
+    const W = canvas.width; const H = canvas.height; const scale = W / 1920;
+    const name = hostNameInput.value.trim() || 'Nome do Convidado';
+    const handle = socialHandleInput.value.trim();
+    const network = socialNetworkInput.value;
+    const imgMultiplier = parseInt(imgScaleInput.value, 10) / 100;
+    const marginX = 65 * scale; const marginY = 60 * scale;
+
+    if (layout === 'classic') {
+        const frameW = 215 * scale; const frameH = 265 * scale; const frameRadius = 18 * scale;
+        const maxOffsetY = frameH + marginY + (150 * scale);
+        const frameX = marginX; const frameY = (H - marginY - frameH) + (1 - frameProgress) * maxOffsetY;
+        const barHeight = 136 * scale;
+        const barY = frameY + frameH - barHeight - (10 * scale);
+        const barStartX = frameX + frameW - (8 * scale);
+
+        if (barProgress > 0.01) {
+            ctx.save();
+            const boxWidth = 450 * scale;
+            const animatedBoxX = barStartX - (1 - barProgress) * boxWidth;
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.35)'; roundRect(ctx, animatedBoxX + (6 * scale), barY + (8 * scale), boxWidth, barHeight, 14 * scale); ctx.fill();
+            ctx.fillStyle = COLOR_BLUE; roundRect(ctx, animatedBoxX, barY, boxWidth, barHeight, 14 * scale); ctx.fill();
+            ctx.fillStyle = COLOR_YELLOW; roundRect(ctx, animatedBoxX + boxWidth - (14 * scale), barY, 14 * scale, barHeight, 6 * scale); ctx.fill();
+
+            ctx.fillStyle = COLOR_WHITE;
+            ctx.font = '800 ' + (46 * scale) + 'px "Segoe UI", sans-serif';
+            ctx.textBaseline = 'middle';
+            const nameY = handle ? (barY + barHeight * 0.38) : (barY + barHeight * 0.5);
+            ctx.fillText(name, animatedBoxX + 44 * scale, nameY);
+
+            if (handle) {
+                ctx.fillStyle = COLOR_YELLOW;
+                ctx.font = '600 ' + (27 * scale) + 'px "Segoe UI", sans-serif';
+                if (network !== 'none') {
+                    drawSocialIcon(ctx, network, animatedBoxX + 44 * scale, barY + barHeight * 0.77 - (12 * scale), 25 * scale, COLOR_YELLOW);
+                    ctx.fillText(handle, animatedBoxX + 44 * scale + (35 * scale), barY + barHeight * 0.77);
+                } else {
+                    ctx.fillText(handle, animatedBoxX + 44 * scale, barY + barHeight * 0.77);
+                }
+            }
+            if (cachedLogoCanvas) ctx.drawImage(cachedLogoCanvas, animatedBoxX + boxWidth - 65 * scale, barY + 10 * scale, 55 * scale, 55 * scale);
+            ctx.restore();
+        }
+
+        if (frameProgress > 0.01) {
+            ctx.save();
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.45)'; roundRect(ctx, frameX + (6 * scale), frameY + (8 * scale), frameW, frameH, frameRadius); ctx.fill();
+            const grad = ctx.createLinearGradient(frameX, frameY, frameX, frameY + frameH);
+            grad.addColorStop(0, COLOR_BLUE); grad.addColorStop(1, COLOR_BLUE_DARK);
+            ctx.fillStyle = grad; roundRect(ctx, frameX, frameY, frameW, frameH, frameRadius); ctx.fill();
+            if (cachedAvatarCanvas) ctx.drawImage(cachedAvatarCanvas, frameX + 10, frameY + 10, frameW - 20, frameH - 20);
+            else drawPlaceholderAvatar(ctx, frameX, frameY, frameW, frameH, scale);
+            ctx.strokeStyle = COLOR_YELLOW; ctx.lineWidth = 5 * scale; roundRect(ctx, frameX, frameY, frameW, frameH, frameRadius); ctx.stroke();
+            ctx.restore();
+        }
+    } else {
+        // Layout Compacto
+        const pillWidth = 550 * scale; const pillHeight = 90 * scale; const pillRadius = 45 * scale;
+        const pillY = H - marginY - pillHeight; const pillX_base = marginX;
+        if (barProgress > 0.01) {
+            const pillX_animated = pillX_base - (1 - barProgress) * pillWidth;
+            ctx.save();
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.35)'; roundRect(ctx, pillX_animated, pillY, pillWidth, pillHeight, pillRadius); ctx.fill();
+            ctx.fillStyle = COLOR_BLUE; roundRect(ctx, pillX_animated, pillY, pillWidth, pillHeight, pillRadius); ctx.fill();
+            ctx.fillStyle = COLOR_YELLOW; roundRect(ctx, pillX_animated + pillWidth - (14 * scale), pillY, 14 * scale, pillHeight, 6 * scale); ctx.fill();
+            ctx.fillStyle = COLOR_WHITE; ctx.font = '800 ' + (32 * scale) + 'px "Segoe UI", sans-serif';
+            ctx.fillText(name, pillX_animated + 90 * scale, pillY + 45 * scale);
+            ctx.restore();
+        }
+        if (frameProgress > 0.01) {
+            const avatarSize = 70 * scale; const avatarX = pillX_base + 10 * scale;
+            const avatarY = pillY + (pillHeight - avatarSize) / 2;
+            ctx.save();
+            ctx.beginPath(); ctx.arc(avatarX + avatarSize/2, avatarY + avatarSize/2, avatarSize/2, 0, Math.PI * 2); ctx.clip();
+            if (cachedAvatarCanvas) ctx.drawImage(cachedAvatarCanvas, avatarX, avatarY, avatarSize, avatarSize);
+            else drawPlaceholderAvatar(ctx, avatarX, avatarY, avatarSize, avatarSize, 1);
+            ctx.restore();
+            ctx.strokeStyle = COLOR_YELLOW; ctx.lineWidth = 3 * scale; ctx.stroke();
+        }
+    }
+}
+
+function drawLowerThird(frameProgress = 1, barProgress = 1) {
+    const W = canvas.width; const H = canvas.height;
+    ctx.clearRect(0, 0, W, H);
+    if (currentViewMode === 'social') drawSocialMode(frameProgress, barProgress);
+    else drawHostMode(frameProgress, barProgress, layoutSelect.value);
+}
+
+// =========================================================
+// 4. CONTROLO, EVENTOS E RESET (CONTROLO)
+// =========================================================
+
+function loadDefaultLogo() {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => { cachedLogoCanvas = optimizeImageToCanvas(img, 180); scheduleDraw(); };
+    img.onerror = () => { cachedLogoCanvas = null; };
+    img.src = LOGO_PATH;
+}
+
+function applyTheme(themeKey) {
+    const theme = THEMES[themeKey];
+    if (!theme) return;
+    COLOR_BLUE = theme.blue; COLOR_BLUE_DARK = theme.dark; COLOR_YELLOW = theme.yellow; COLOR_WHITE = theme.white; LOGO_PATH = theme.logo;
+    loadDefaultLogo();
+}
+
+function scheduleDraw() {
+    if (isAnimating || renderPending) return;
+    renderPending = true;
+    requestAnimationFrame(() => { drawLowerThird(1, 1); renderPending = false; });
+}
+
+function triggerSocialAnimation(platform) {
+    activeSocialPlatform = platform;
+    currentViewMode = 'social';
+    isAnimating = true; playAnimBtn.disabled = true; recordVideoBtn.disabled = true;
+    const startTime = performance.now();
+    function step(now) {
+        const elapsed = now - startTime;
+        if (elapsed <= ANIM_DURATION_MS) {
+            const prog = getAnimationProgress(elapsed);
+            drawLowerThird(prog.frameProgress, prog.barProgress);
+            animFrameId = requestAnimationFrame(step);
+        } else {
+            isAnimating = false; playAnimBtn.disabled = false; recordVideoBtn.disabled = false;
+            drawLowerThird(1, 1);
+        }
+    }
+    requestAnimationFrame(step);
+}
+
+function resetApp() {
+    hostNameInput.value = ''; socialHandleInput.value = ''; socialNetworkInput.value = 'none'; imgScaleInput.value = 100;
+    scaleValText.textContent = '100%'; currentViewMode = 'host'; activeSocialPlatform = null;
+    layoutSelect.value = 'classic'; cachedAvatarCanvas = null; cachedLogoCanvas = null;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    statusMsg.textContent = 'Resetado!'; statusMsg.style.display = 'block';
+    setTimeout(() => statusMsg.style.display = 'none', 2000);
+    drawLowerThird(1, 1);
+}
+
+// Listeners
+resolutionInput.addEventListener('change', () => {
+    if (resolutionInput.value === '1080') { canvas.width = 1920; canvas.height = 1080; resBadge.textContent = '1920x1080 (Full HD)'; } 
+    else { canvas.width = 1280; canvas.height = 720; resBadge.textContent = '1280x720 (HD)'; }
+    scheduleDraw();
+});
+[hostNameInput, socialHandleInput, socialNetworkInput, imgScaleInput].forEach(el => el.addEventListener('input', () => {
+    scaleValText.textContent = imgScaleInput.value + '%'; scheduleDraw();
+}));
+podcastSelect.addEventListener('change', (e) => applyTheme(e.target.value));
+layoutSelect.addEventListener('change', () => scheduleDraw());
+avatarInput.addEventListener('change', (e) => {
+    const file = e.target.files[0]; if (!file) return;
+    const img = new Image(); img.onload = () => { cachedAvatarCanvas = optimizeImageToCanvas(img, 650); scheduleDraw(); };
+    img.src = URL.createObjectURL(file);
+});
+logoInput.addEventListener('change', (e) => {
+    const file = e.target.files[0]; if (!file) return;
+    const img = new Image(); img.onload = () => { cachedLogoCanvas = optimizeImageToCanvas(img, 180); scheduleDraw(); };
+    img.src = URL.createObjectURL(file);
+});
+document.addEventListener('click', (e) => {
+    if (e.target.matches('.btn-social')) triggerSocialAnimation(e.target.getAttribute('data-platform'));
+});
+playAnimBtn.addEventListener('click', () => {
+    if (isAnimating) return;
+    isAnimating = true; playAnimBtn.disabled = true; recordVideoBtn.disabled = true;
+    const startTime = performance.now();
+    function step(now) {
+        const elapsed = now - startTime;
+        if (elapsed <= ANIM_DURATION_MS) {
+            const prog = getAnimationProgress(elapsed);
+            drawLowerThird(prog.frameProgress, prog.barProgress);
+            animFrameId = requestAnimationFrame(step);
+        } else {
+            isAnimating = false; playAnimBtn.disabled = false; recordVideoBtn.disabled = false;
+            drawLowerThird(1, 1);
+        }
+    }
+    requestAnimationFrame(step);
+});
+recordVideoBtn.addEventListener('click', () => {
+    if (!window.MediaRecorder) return alert('Usa o Chrome!');
+    isAnimating = true; recordVideoBtn.textContent = '🔴 A gravar...';
+    const stream = canvas.captureStream(30);
+    const chunks = [];
+    const recorder = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp9' });
+    recorder.ondataavailable = e => chunks.push(e.data);
+    recorder.onstop = () => {
+        const blob = new Blob(chunks, { type: 'video/webm' });
+        const link = document.createElement('a'); link.download = 'GS_video.webm'; link.href = URL.createObjectURL(blob); link.click();
+        resetApp();
+    };
+    recorder.start();
+    const startTime = performance.now();
+    function recordStep(now) {
+        if (now - startTime <= ANIM_DURATION_MS) {
+            const prog = getAnimationProgress(now - startTime);
+            drawLowerThird(prog.frameProgress, prog.barProgress);
+            requestAnimationFrame(recordStep);
+        } else { recorder.stop(); }
+    }
+    requestAnimationFrame(recordStep);
+});
+downloadPngBtn.addEventListener('click', () => {
+    const link = document.createElement('a'); link.download = 'GS_image.png'; link.href = canvas.toDataURL('image/png'); link.click();
+});
+resetBtn.addEventListener('click', resetApp);
+
+// Inicialização
+loadDefaultLogo();
+scheduleDraw();
+
