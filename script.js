@@ -24,7 +24,7 @@ const THEMES = {
     default: { blue: '#094069', dark: '#052640', yellow: '#faba09', white: '#ffffff', logo: 'logo/logo.png' },
     gs_podcast: { blue: '#094069', dark: '#052640', yellow: '#faba09', white: '#ffffff', logo: 'logo/GS-Pod-Logo.png' },
     fora_consola: { blue: '#000000', dark: '#094069', yellow: '#f3b509', white: '#faba09', logo: 'logo/ForaDaConsola-logo.png' },
-    ficha_tecnica: { blue: '#ffffff', dark: '#eeeeee', yellow: '#faba09', white: '#faba09', logo: 'logo/FichaTecnica-logo.png' },
+    ficha_tecnica: { blue: '#094069', dark: '#eeeeee', yellow: '#faba09', white: '#faba09', logo: 'logo/FichaTecnica-logo.png' },
     ntsc: { blue: '#00010b', dark: '#024101', yellow: '#aa9405', white: '#337032', logo: 'logo/NTSC-logo.png' },
     discussio_dorayakis: { blue: '#f6e7d5', dark: '#dbae97', yellow: '#432a19', white: '#432a19', logo: 'logo/DD-logo.png' }
 };
@@ -231,12 +231,10 @@ function drawLowerThird(frameProgress = 1, barProgress = 1) {
         ctx.font = '600 ' + handleFontSize + 'px "Segoe UI", Roboto, sans-serif';
         const iconSpace = (network !== 'none' && handle) ? (36 * scale) : 0;
         const handleWidth = handle ? (ctx.measureText(handle).width + iconSpace) : 0;
-        const logoSize = 65 * scale; const logoPadding = 10 * scale;
-        const reservedSpaceForLogo = logoSize + (15 * scale); 
         const contentWidth = Math.max(nameWidth, handleWidth);
         const paddingLeft = 44 * scale; const paddingRight = 48 * scale;
         const accentStripeWidth = 14 * scale;
-        const boxWidth = Math.max(380 * scale, contentWidth + paddingLeft + paddingRight + reservedSpaceForLogo);
+        const boxWidth = Math.max(380 * scale, contentWidth + paddingLeft + paddingRight);
 
         if (barProgress > 0.01) {
             ctx.save();
@@ -247,7 +245,7 @@ function drawLowerThird(frameProgress = 1, barProgress = 1) {
             ctx.fillStyle = COLOR_YELLOW; roundRect(ctx, animatedBoxX + boxWidth - accentStripeWidth, barY, accentStripeWidth, barHeight, 6 * scale); ctx.fill();
             if (handle) {
                 const dividerY = barY + (barHeight * 0.56);
-                const dividerWidth = boxWidth - paddingLeft - paddingRight - reservedSpaceForLogo;
+                const dividerWidth = boxWidth - paddingLeft - paddingRight;
                 ctx.fillStyle = 'rgba(250, 186, 9, 0.35)'; ctx.fillRect(animatedBoxX + paddingLeft, dividerY, dividerWidth, 2 * scale);
             }
             const textStartX = animatedBoxX + paddingLeft;
@@ -261,14 +259,6 @@ function drawLowerThird(frameProgress = 1, barProgress = 1) {
                     currentX += iconSize + (10 * scale);
                 }
                 ctx.fillStyle = COLOR_YELLOW; ctx.font = '600 ' + handleFontSize + 'px "Segoe UI", Roboto, sans-serif'; ctx.fillText(handle, currentX, handleY);
-            }
-            if (cachedLogoCanvas) {
-                ctx.save();
-                const logoCenterX = animatedBoxX + boxWidth - (logoSize / 2) - (logoPadding / 2);
-                const logoCenterY = barY + (logoSize / 2) - (logoPadding / 2);
-                ctx.translate(logoCenterX, logoCenterY); ctx.rotate(10 * Math.PI / 180);
-                ctx.drawImage(cachedLogoCanvas, -logoSize/2, -logoSize/2, logoSize, logoSize);
-                ctx.restore();
             }
             ctx.restore();
         }
@@ -296,7 +286,20 @@ function drawLowerThird(frameProgress = 1, barProgress = 1) {
 
     // --- 3. MODO HOST COMPACTO ---
     } else {
-        const pillWidth = 550 * scale; const pillHeight = 90 * scale; const pillRadius = 45 * scale;
+        const nameFont = '800 ' + (32 * scale) + 'px "Segoe UI", sans-serif';
+        const handleFont = '600 ' + (20 * scale) + 'px "Segoe UI", sans-serif';
+        ctx.save();
+        ctx.font = nameFont;
+        const nameWidth = ctx.measureText(name).width;
+        ctx.font = handleFont;
+        const handleWidth = handle ? ctx.measureText(handle).width : 0;
+        ctx.restore();
+        const textOffset = 90 * scale;
+        const endPadding = 30 * scale;
+        const availableWidth = W - 2 * marginX;
+        const pillWidth = Math.min(availableWidth, Math.max(550 * scale, textOffset + Math.max(nameWidth, handleWidth) + endPadding));
+        const textWidth = pillWidth - textOffset - endPadding;
+        const pillHeight = 90 * scale; const pillRadius = 45 * scale;
         const pillY = H - marginY - pillHeight; const pillX_base = marginX;
 
         if (barProgress > 0.01) {
@@ -306,19 +309,12 @@ function drawLowerThird(frameProgress = 1, barProgress = 1) {
             ctx.fillStyle = 'rgba(0, 0, 0, 0.35)'; roundRect(ctx, pillX_animated, pillY, pillWidth, pillHeight, pillRadius); ctx.fill();
             ctx.fillStyle = COLOR_BLUE; roundRect(ctx, pillX_animated, pillY, pillWidth, pillHeight, pillRadius); ctx.fill();
             ctx.fillStyle = COLOR_YELLOW; roundRect(ctx, pillX_animated + pillWidth - (14 * scale), pillY, 14 * scale, pillHeight, 6 * scale); ctx.fill();
-            const textStartX = pillX_animated + 90 * scale;
-            ctx.fillStyle = COLOR_WHITE; ctx.font = '800 ' + (32 * scale) + 'px "Segoe UI", sans-serif';
-            ctx.textBaseline = 'top'; ctx.fillText(name, textStartX, pillY + 15 * scale);
+            const textStartX = pillX_animated + textOffset;
+            ctx.fillStyle = COLOR_WHITE; ctx.font = nameFont;
+            ctx.textBaseline = 'top'; ctx.fillText(name, textStartX, pillY + 15 * scale, textWidth);
             if (handle) {
-                ctx.fillStyle = COLOR_YELLOW; ctx.font = '600 ' + (20 * scale) + 'px "Segoe UI", sans-serif';
-                ctx.textBaseline = 'top'; ctx.fillText(handle, textStartX, pillY + 50 * scale);
-            }
-            if (cachedLogoCanvas) {
-                ctx.save();
-                const logoSize = 55 * scale; const logoX = pillX_animated + pillWidth - logoSize - 10 * scale;
-                const logoY = pillY + 10 * scale; ctx.translate(logoX + logoSize/2, logoY + logoSize/2);
-                ctx.rotate(10 * Math.PI / 180); ctx.drawImage(cachedLogoCanvas, -logoSize/2, -logoSize/2, logoSize, logoSize);
-                ctx.restore();
+                ctx.fillStyle = COLOR_YELLOW; ctx.font = handleFont;
+                ctx.textBaseline = 'top'; ctx.fillText(handle, textStartX, pillY + 50 * scale, textWidth);
             }
             ctx.restore();
         }
@@ -331,7 +327,17 @@ function drawLowerThird(frameProgress = 1, barProgress = 1) {
             ctx.save();
             ctx.beginPath(); ctx.arc(avatarX + currentAvatarSize/2, avatarY + currentAvatarSize/2, currentAvatarSize/2, 0, Math.PI * 2); ctx.clip();
             if (cachedAvatarCanvas) { ctx.drawImage(cachedAvatarCanvas, avatarX, avatarY, currentAvatarSize, currentAvatarSize); } 
-            else { drawPlaceholderAvatar(ctx, avatarX, avatarY, currentAvatarSize, currentAvatarSize, 1); }
+            else if (cachedLogoCanvas) {
+                if (podcastSelect.value === 'ficha_tecnica') {
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fill();
+                }
+                const ratio = currentAvatarSize / Math.hypot(cachedLogoCanvas.width, cachedLogoCanvas.height);
+                const width = cachedLogoCanvas.width * ratio;
+                const height = cachedLogoCanvas.height * ratio;
+                ctx.drawImage(cachedLogoCanvas, avatarX + (currentAvatarSize - width) / 2,
+                    avatarY + (currentAvatarSize - height) / 2, width, height);
+            } else { drawPlaceholderAvatar(ctx, avatarX, avatarY, currentAvatarSize, currentAvatarSize, 1); }
             ctx.restore();
             ctx.strokeStyle = COLOR_YELLOW; ctx.lineWidth = 3 * scale;
             ctx.beginPath(); ctx.arc(avatarX + currentAvatarSize/2, avatarY + currentAvatarSize/2, currentAvatarSize/2, 0, Math.PI * 2); ctx.stroke();

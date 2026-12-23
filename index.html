@@ -45,6 +45,7 @@
             <div class="action-buttons">
                 <button type="button" class="btn-secondary" id="playAnimBtn">▶ Pré-visualizar (7s)</button>
                 <button type="button" class="btn-primary" id="recordVideoBtn">🎥 Gravar Vídeo (.webm)</button>
+                <button type="button" class="btn-primary" id="exportarMov">Exportar MOV transparente</button>
                 <button type="button" class="btn-outline" id="downloadPngBtn">🖼️ PNG Estático</button>
             </div>
             <!-- NOVO: Botão de Reset -->
@@ -131,6 +132,35 @@
     </div>
 
     <script src="script.js"></script>
+    <script type="module">
+        import { exportarMov } from './exportar-mov.mjs';
+
+        const botao = document.getElementById('exportarMov');
+        botao.onclick = async () => {
+            if (isAnimating) return;
+            isAnimating = true;
+            const controls = Array.from(document.querySelectorAll('button:enabled, input:enabled, select:enabled'));
+            controls.forEach(control => { control.disabled = true; });
+            try {
+                await exportarMov({
+                    canvas,
+                    duracaoMs: ANIM_DURATION_MS,
+                    fps: 30,
+                    nome: podcastSelect.selectedOptions[0].text.trim() + '_' + (hostNameInput.value.trim() || 'Sem nome') + '.mov',
+                    desenhar: tempoMs => {
+                        const progress = getAnimationProgress(tempoMs);
+                        drawLowerThird(progress.frameProgress, progress.barProgress);
+                    }
+                });
+            } catch (erro) {
+                alert(erro.message);
+            } finally {
+                isAnimating = false;
+                controls.forEach(control => { control.disabled = false; });
+                drawLowerThird(1, 1);
+            }
+        };
+    </script>
 </body>
 </html>
 
